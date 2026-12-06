@@ -20,15 +20,15 @@ struct TodayView: View {
                 dateHeading
                     .padding(.top, 14)
                 WeekStrip(today: now, selected: key) { k in
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        picked = k == todayKey ? nil : k
-                    }
+                    withAnimation(.easeInOut(duration: 0.2)) { picked = k == todayKey ? nil : k }
                 }
                 .padding(.top, 18)
                 VStack(spacing: 12) {
                     ForEach(WateringKind.allCases) { kind in
                         let done = store.entry(for: key).value(kind)
                         RecordPill(kind: kind, done: done) { store.set(kind, !done, on: key) }
+                            .id("\(key)-\(kind.rawValue)")
+                            .transition(.opacity)
                     }
                 }
                 .padding(.top, 28)
@@ -43,11 +43,11 @@ struct TodayView: View {
         .background(Theme.bg.ignoresSafeArea())
         // 日付が変わったら「きょう」に戻す
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = Date(); picked = nil }
+        // 開き直した時・ほかのタブへ移った時も、きょうに戻す(違う日に付けてしまわないように)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            let n = Date()
-            if DayKey.key(for: n) != todayKey { picked = nil }
-            now = n
+            now = Date(); picked = nil
         }
+        .onDisappear { picked = nil }
     }
 
     // 見出し: 選んだ日を大きく、曜日を小さく
@@ -63,9 +63,19 @@ struct TodayView: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
-        .padding(.horizontal, 6)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottomTrailing) {
+            if picked != nil {
+                Button("きょうへ") { withAnimation(.easeInOut(duration: 0.2)) { picked = nil } }
+                    .font(.maru(13, relativeTo: .caption))
+                    .foregroundStyle(Theme.green600)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 6)
     }
 }
 
@@ -85,6 +95,7 @@ private struct WeekStrip: View {
                 let e = store.entry(for: k)
                 let isToday = cal.isDate(d, inSameDayAs: today)
                 let isSelected = k == selected
+                Button { onSelect(k) } label: {
                 VStack(spacing: 6) {
                     Text(d.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "ja_JP"))))
                         .font(.maru(11, bold: false, relativeTo: .caption2))
@@ -106,7 +117,8 @@ private struct WeekStrip: View {
                 }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
-                .onTapGesture { onSelect(k) }
+                }
+                .buttonStyle(PressStyle())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label(d, e, isToday: isToday))
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -125,6 +137,7 @@ private struct WeekStrip: View {
 
 /// 記録の札: まだは細い枠と空の輪、済みは札ごと緑で満たして印を出す。押すたびに入れ替わる
 struct RecordPill: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let kind: WateringKind
     let done: Bool
     var height: CGFloat = 84
@@ -163,8 +176,7 @@ struct RecordPill: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
-        .animation(.spring(response: 0.32, dampingFraction: 0.62), value: done)
-        .sensoryFeedback(done ? .success : .impact(weight: .light), trigger: done)
+        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.62), value: done)
         .accessibilityLabel(kind.title)
         .accessibilityValue(done ? "済み" : "まだ")
         .accessibilityHint(done ? "押すと取り消します" : "押すと記録します")
@@ -172,10 +184,12 @@ struct RecordPill: View {
 }
 
 /// 押している間だけ少し沈む
-private struct PressStyle: ButtonStyle {
+struct PressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .opacity(configuration.isPressed ? 0.8 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
     }
@@ -196,6 +210,7 @@ struct AppHeader: View {
             SyncMark(state: store.syncState, pendingCount: store.pendingCount)
         }
         .frame(minHeight: 32)
+        .padding(.horizontal, 6)
         .padding(.top, 8)
     }
 }

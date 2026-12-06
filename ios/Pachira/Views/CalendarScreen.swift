@@ -30,7 +30,7 @@ struct CalendarScreen: View {
                 VStack(spacing: 14) {
                     monthNav
                     // 升目は縦に伸ばし、残りの高さを使い切る
-                    MonthGrid(year: year, month: month, height: max(geo.size.height - chromeHeight, 300)) { key in
+                    MonthGrid(year: year, month: month, height: max(geo.size.height - chromeHeight, 300), selected: editing?.key) { key in
                         editing = EditTarget(key: key)
                     }
                     .id("\(year)-\(month)")
@@ -43,7 +43,6 @@ struct CalendarScreen: View {
                     .padding(-6)
 
                 }
-                .padding(.horizontal, 2)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 30)
@@ -86,7 +85,7 @@ struct CalendarScreen: View {
                 Button("今月") { jumpToToday() }
                     .font(.maru(13, relativeTo: .caption))
                     .foregroundStyle(Theme.green600)
-                    .padding(.trailing, 4)
+                    .frame(minWidth: 44, minHeight: 44)
             }
             navButton("chevron.left", label: "前の月") { shiftMonth(-1) }
             navButton("chevron.right", label: "次の月") { shiftMonth(1) }
@@ -136,6 +135,8 @@ private struct MonthGrid: View {
     let year: Int
     let month: Int
     let height: CGFloat
+    /// シートで開いている日。無ければきょうが選ばれている扱い
+    let selected: String?
     let onTap: (String) -> Void
 
     private let weekdays = ["日", "月", "火", "水", "木", "金", "土"]
@@ -176,9 +177,13 @@ private struct MonthGrid: View {
             LazyVGrid(columns: columns, spacing: 0) {
                 ForEach(days) { cell in
                     let isFuture = cell.key > todayKey
-                    DayCell(cell: cell, entry: store.entry(for: cell.key), isToday: cell.key == todayKey, isFuture: isFuture)
-                        .frame(minHeight: rowHeight)
-                        .onTapGesture { if !isFuture && cell.inMonth { onTap(cell.key) } }
+                    Button { onTap(cell.key) } label: {
+                        DayCell(cell: cell, entry: store.entry(for: cell.key), isToday: cell.key == todayKey,
+                                isSelected: cell.key == (selected ?? todayKey), isFuture: isFuture)
+                            .frame(minHeight: rowHeight)
+                    }
+                    .buttonStyle(PressStyle())
+                    .disabled(isFuture || !cell.inMonth)
                 }
             }
         }
@@ -189,17 +194,19 @@ private struct DayCell: View {
     let cell: MonthGrid.Cell
     let entry: WateringEntry
     let isToday: Bool
+    /// 濃い丸は「選んだ日」。選んでいない時のきょうは緑の字
+    let isSelected: Bool
     let isFuture: Bool
 
     var body: some View {
         VStack(spacing: 6) {
             Text("\(cell.day)")
-                .font(.maru(13, bold: isToday, relativeTo: .footnote))
+                .font(.maru(13, bold: isToday || isSelected, relativeTo: .footnote))
                 .monospacedDigit()
-                .foregroundStyle(isToday ? .white : isFuture ? Theme.textMuted.opacity(0.55) : Theme.text)
+                .foregroundStyle(isSelected ? .white : isToday ? Theme.green600 : isFuture ? Theme.textMuted.opacity(0.55) : Theme.text)
                 .padding(3)
                 .frame(minWidth: 28, minHeight: 28)
-                .background { if isToday { Circle().fill(Theme.text) } }
+                .background { if isSelected { Circle().fill(Theme.text) } }
             HStack(spacing: 3) {
                 if entry.mist { KindIcon(kind: .mist, size: 11) }
                 if entry.soil { KindIcon(kind: .soil, size: 11) }
@@ -238,11 +245,20 @@ struct DayEditSheet: View {
     var body: some View {
         let entry = store.entry(for: key)
         VStack(alignment: .leading, spacing: 14) {
-            Text(DayKey.date(from: key).map(DayKey.short) ?? key)
-                .font(.maru(24, relativeTo: .title2))
-                .foregroundStyle(Theme.text)
-                .padding(.horizontal, 6)
-                .accessibilityAddTraits(.isHeader)
+            let d = DayKey.date(from: key) ?? Date()
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(DayKey.calendar.component(.month, from: d))月\(DayKey.calendar.component(.day, from: d))日")
+                    .font(.maru(26, bold: true, relativeTo: .title2))
+                    .foregroundStyle(Theme.text)
+                Text(d.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "ja_JP"))))
+                    .font(.maru(13, bold: false, relativeTo: .subheadline))
+                    .foregroundStyle(Theme.textMuted)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
 
             VStack(spacing: 10) {
                 ForEach(WateringKind.allCases) { kind in
