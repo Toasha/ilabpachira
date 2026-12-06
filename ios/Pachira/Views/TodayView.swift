@@ -1,54 +1,129 @@
 import SwiftUI
+import UIKit
 
-/// 「チェック」: きょうの2つを押して記録する
+/// 「チェック」: きょうの2つを押して記録する。
+/// 上から「いつ(日付とこの7日)」→ 間 →「やること(2行)」。押す所は親指の届く下に置く。
 struct TodayView: View {
     @Environment(LogStore.self) private var store
     @State private var now = Date()
+    @State private var editing: String?
 
     private var todayKey: String { DayKey.key(for: now) }
+    private var entry: WateringEntry { store.entry(for: todayKey) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                AppHeader()
-
-                // 見出し: 大きな日付と、小さな曜日
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(DayKey.calendar.component(.month, from: now))月\(DayKey.calendar.component(.day, from: now))日")
-                        .font(.maru(40, bold: true, relativeTo: .largeTitle))
-                        .foregroundStyle(Theme.text)
-                    Text(now.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "ja_JP"))))
-                        .font(.maru(14, bold: false, relativeTo: .subheadline))
-                        .foregroundStyle(Theme.textMuted)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, 6)
-                .padding(.bottom, 10)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-
-                VStack(spacing: 0) {
-                    ForEach(WateringKind.allCases) { kind in
-                        let done = store.entry(for: todayKey).value(kind)
-                        TodayRow(kind: kind, done: done) {
-                            store.set(kind, !done, on: todayKey)
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    AppHeader()
+                    // いつ: 日付と、きょうで終わる7日を1つのまとまりに
+                    dateHeading
+                        .padding(.top, 14)
+                    WeekStrip(today: now) { key in
+                        editing = key == todayKey ? nil : key
+                    }
+                    .padding(.top, 18)
+                    Spacer(minLength: 40)
+                    // やること: 下に寄せる
+                    VStack(spacing: 0) {
+                        ForEach(WateringKind.allCases) { kind in
+                            TodayRow(kind: kind, done: entry.value(kind)) {
+                                store.set(kind, !entry.value(kind), on: todayKey)
+                            }
                         }
                     }
+                    .overlay(alignment: .bottom) { Hairline() }
                 }
-                .overlay(alignment: .bottom) { Hairline() }
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 28)
+                .frame(minHeight: geo.size.height, alignment: .top)
             }
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
         .refreshable { await store.sync() }
         .background(Theme.bg.ignoresSafeArea())
+        .sheet(item: Binding(get: { editing.map(DayTarget.init) }, set: { editing = $0?.key })) { t in
+            DayEditSheetHost(key: t.key)
+        }
         // 日付が変わったら「きょう」を更新する
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = Date() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in now = Date() }
+    }
+
+    private struct DayTarget: Identifiable {
+        let key: String
+        var id: String { key }
+    }
+
+    // 見出し: 大きな日付と、小さな曜日
+    private var dateHeading: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("\(DayKey.calendar.component(.month, from: now))月\(DayKey.calendar.component(.day, from: now))日")
+                .font(.maru(40, bold: true, relativeTo: .largeTitle))
+                .foregroundStyle(Theme.text)
+            Text(now.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "ja_JP"))))
+                .font(.maru(14, bold: false, relativeTo: .subheadline))
+                .foregroundStyle(Theme.textMuted)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .padding(.horizontal, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// この7日。曜日・日付・その日の印。きょう以外は押すと直せる
+private struct WeekStrip: View {
+    @Environment(LogStore.self) private var store
+    let today: Date
+    let onTap: (String) -> Void
+
+    var body: some View {
+        let cal = DayKey.calendar
+        let days = (0..<7).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: today) }
+        HStack(spacing: 0) {
+            ForEach(days, id: \.self) { d in
+                let e = store.entry(for: DayKey.key(for: d))
+                let isToday = cal.isDate(d, inSameDayAs: today)
+                VStack(spacing: 6) {
+                    Text(d.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "ja_JP"))))
+                        .font(.maru(11, bold: false, relativeTo: .caption2))
+                        .foregroundStyle(Theme.textMuted)
+                    Text("\(cal.component(.day, from: d))")
+                        .font(.maru(14, bold: isToday, relativeTo: .footnote))
+                        .monospacedDigit()
+                        .foregroundStyle(isToday ? .white : Theme.text)
+                        .padding(4)
+                        .frame(minWidth: 30, minHeight: 30)
+                        .background { if isToday { Circle().fill(Theme.text) } }
+                    HStack(spacing: 2) {
+                        if e.mist { KindIcon(kind: .mist, size: 10) }
+                        if e.soil { KindIcon(kind: .soil, size: 10) }
+                    }
+                    .foregroundStyle(Theme.green500)
+                    .frame(height: 12)
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { onTap(DayKey.key(for: d)) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label(d, e, isToday: isToday))
+                .accessibilityAddTraits(isToday ? [] : .isButton)
+            }
+        }
+    }
+}
+
+private extension WeekStrip {
+    func label(_ d: Date, _ e: WateringEntry, isToday: Bool) -> String {
+        var parts = [DayKey.short(d)]
+        if isToday { parts.append("きょう") }
+        if e.mist { parts.append("葉水済み") }
+        if e.soil { parts.append("土への水やり済み") }
+        return parts.joined(separator: "、")
     }
 }
 

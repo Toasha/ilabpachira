@@ -6,7 +6,6 @@ struct CalendarScreen: View {
     @State private var month: Int   // 1〜12
     @State private var editing: EditTarget?
     @State private var slide: Edge = .trailing
-    @State private var sheetHeight: CGFloat = 240
 
     struct EditTarget: Identifiable {
         let key: String
@@ -20,7 +19,7 @@ struct CalendarScreen: View {
     }
 
     /// 升目以外(見出し・曜日・合計)の高さ。文字の大きさに合わせて伸ばす
-    @ScaledMetric(relativeTo: .body) private var chromeHeight: CGFloat = 230
+    @ScaledMetric(relativeTo: .body) private var chromeHeight: CGFloat = 200
 
     var body: some View {
         GeometryReader { geo in
@@ -43,14 +42,6 @@ struct CalendarScreen: View {
                     .clipped()
                     .padding(-6)
 
-                    HStack(spacing: 24) {
-                        total(.mist)
-                        total(.soil)
-                    }
-                    .font(.maru(13, bold: false, relativeTo: .footnote))
-                    .foregroundStyle(Theme.textMuted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
                 }
                 .padding(.horizontal, 2)
                 .contentShape(Rectangle())
@@ -72,12 +63,7 @@ struct CalendarScreen: View {
         .refreshable { await store.sync() }
         .background(Theme.bg.ignoresSafeArea())
         .sheet(item: $editing) { target in
-            DayEditSheet(key: target.key)
-                .onPreferenceChange(SheetHeightKey.self) { if $0 > 0 { sheetHeight = $0 } }
-                .presentationDetents([.height(sheetHeight)])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(32)
-                .presentationBackground(Theme.bg)
+            DayEditSheetHost(key: target.key)
         }
     }
 
@@ -121,17 +107,6 @@ struct CalendarScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-    }
-
-    private func total(_ kind: WateringKind) -> some View {
-        let n = store.count(kind, inMonth: year, month)
-        return HStack(spacing: 6) {
-            KindIcon(kind: kind, size: 14).foregroundStyle(Theme.green500)
-            Text("\(n)回")
-                .contentTransition(.numericText())
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(kind.title) \(n)回")
     }
 
     private func shiftMonth(_ delta: Int) {
@@ -303,6 +278,21 @@ struct DayEditSheet: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(GeometryReader { g in Color.clear.preference(key: SheetHeightKey.self, value: g.size.height) })
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// 1日の記録を直すシート。中身の高さに合わせて開く
+struct DayEditSheetHost: View {
+    let key: String
+    @State private var height: CGFloat = 240
+
+    var body: some View {
+        DayEditSheet(key: key)
+            .onPreferenceChange(SheetHeightKey.self) { if $0 > 0 { height = $0 } }
+            .presentationDetents([.height(height)])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(32)
+            .presentationBackground(Theme.bg)
     }
 }
 

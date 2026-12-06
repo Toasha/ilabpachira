@@ -20,11 +20,6 @@ final class LogStore {
 
     func entry(for key: String) -> WateringEntry { file.entry(for: key) }
 
-    func count(_ kind: WateringKind, inMonth year: Int, _ month: Int) -> Int {
-        let prefix = String(format: "%04d-%02d", year, month)
-        return file.logs.values.filter { $0.date.hasPrefix(prefix) && $0.value(kind) }.count
-    }
-
     /// ウィジェットで押された分を取り込む
     func reloadFromDisk() {
         file = LogFile.load()
