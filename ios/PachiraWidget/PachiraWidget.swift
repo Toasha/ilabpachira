@@ -1,0 +1,171 @@
+import SwiftUI
+import WidgetKit
+import AppIntents
+
+struct WateringSnapshot: TimelineEntry {
+    let date: Date
+    let today: WateringEntry
+    let hasPending: Bool
+
+    static func from(_ file: LogFile, at date: Date) -> WateringSnapshot {
+        let key = DayKey.key(for: date)
+        return WateringSnapshot(
+            date: date,
+            today: file.entry(for: key),
+            hasPending: !file.pending.isEmpty
+        )
+    }
+}
+
+struct WateringProvider: TimelineProvider {
+    func placeholder(in context: Context) -> WateringSnapshot {
+        WateringSnapshot(date: Date(), today: .empty(DayKey.key(for: Date())), hasPending: false)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (WateringSnapshot) -> Void) {
+        completion(.from(LogFile.load(), at: Date()))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<WateringSnapshot>) -> Void) {
+        Task {
+            // 研究室のほかの人の記録も拾う。時間がかかる時は手元の記録で描く
+            _ = await withDeadline(seconds: 8) {
+                await SyncEngine.shared.sync(api: SheetAPI(timeout: 6))
+            }
+            let file = LogFile.load()
+            let now = Date()
+            let cal = DayKey.calendar
+            let midnight = cal.startOfDay(for: cal.date(byAdding: .day, value: 1, to: now)!)
+            let entries = [WateringSnapshot.from(file, at: now), WateringSnapshot.from(file, at: midnight)]
+            let next = min(now.addingTimeInterval(60 * 60), midnight)
+            completion(Timeline(entries: entries, policy: .after(next)))
+        }
+    }
+}
+
+// MARK: - 見た目
+
+struct PachiraWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: WateringSnapshot
+
+    var body: some View {
+        switch family {
+        case .systemMedium: medium
+        default: small
+        }
+    }
+
+    private var small: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
+                SproutMark().frame(width: 16, height: 16)
+                Text(DayKey.short(entry.date))
+                    .foregroundStyle(Theme.text)
+            }
+            .font(.maru(12))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+
+            ForEach(WateringKind.allCases) { kind in
+                WidgetToggle(kind: kind, done: entry.today.value(kind), compact: true)
+            }
+        }
+    }
+
+    private var medium: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                SproutMark().frame(width: 18, height: 18)
+                Text(DayKey.short(entry.date))
+                    .foregroundStyle(Theme.text)
+                Spacer()
+                if entry.hasPending {
+                    Image(systemName: "icloud.slash").foregroundStyle(Theme.textMuted)
+                }
+            }
+            .font(.maru(13))
+
+            HStack(spacing: 10) {
+                ForEach(WateringKind.allCases) { kind in
+                    WidgetToggle(kind: kind, done: entry.today.value(kind), compact: false)
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+}
+
+private struct WidgetToggle: View {
+    let kind: WateringKind
+    let done: Bool
+    let compact: Bool
+
+    var body: some View {
+        Button(intent: MarkWateredIntent(kind: kind)) {
+            Group {
+                if compact {
+                    HStack(spacing: 6) {
+                        icon(14)
+                        Text(kind.title).font(.maru(12)).lineLimit(1).minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                        check(14)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                } else {
+                    VStack(spacing: 6) {
+                        icon(24)
+                        Text(kind.title).font(.maru(14)).lineLimit(1).minimumScaleFactor(0.7)
+                        check(16)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .foregroundStyle(done ? .white : Theme.text)
+            .background(
+                RoundedRectangle(cornerRadius: compact ? 14 : 20, style: .continuous)
+                    .fill(done ? AnyShapeStyle(Theme.green400) : AnyShapeStyle(Color.white.opacity(0.55)))
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(kind.title)
+        .accessibilityValue(done ? "済み" : "まだ")
+    }
+
+    private func icon(_ size: CGFloat) -> some View {
+        KindIcon(kind: kind, size: size)
+            .foregroundStyle(done ? Color.white : Theme.green500)
+    }
+
+    private func check(_ size: CGFloat) -> some View {
+        Image(systemName: done ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: size, weight: .semibold))
+    }
+}
+
+struct PachiraWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "PachiraWidget", provider: WateringProvider()) { entry in
+            PachiraWidgetView(entry: entry)
+                .containerBackground(Theme.bg, for: .widget)
+        }
+        .configurationDisplayName("今日の水やり")
+        .description("ホーム画面から、土への水やりと葉水を記録できます。")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+@main
+struct PachiraWidgetBundle: WidgetBundle {
+    var body: some Widget {
+        PachiraWidget()
+    }
+}
+
+#Preview(as: .systemMedium) {
+    PachiraWidget()
+} timeline: {
+    WateringSnapshot(date: .now, today: WateringEntry(date: "", soil: true, mist: false), hasPending: false)
+}

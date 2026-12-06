@@ -1,0 +1,57 @@
+name: Pachira
+options:
+  bundleIdPrefix: com.shodaiyano
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: WTG8DCR86Z
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  Pachira:
+    type: application
+    platform: iOS
+    sources:
+      - Pachira
+      - Shared
+    dependencies:
+      - target: PachiraWidget
+    entitlements:
+      path: Pachira/Pachira.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.shodaiyano.pachiralog
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shodaiyano.pachiralog
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Pachira/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: パキラの水やり
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.lifestyle
+  PachiraWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - PachiraWidget
+      - Shared
+    entitlements:
+      path: PachiraWidget/PachiraWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.shodaiyano.pachiralog
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shodaiyano.pachiralog.widget
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: PachiraWidget/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: パキラの水やり
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        SKIP_INSTALL: YES
