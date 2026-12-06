@@ -3,8 +3,62 @@
  */
 
 function doGet(e) {
+  const params = e ? e.parameter : {};
+  // 書き込みは鍵をかけて1つずつ行う(同じ日の行が2つできたり、行番号がずれて別の行を消したりしないように)
+  if (params.action === 'set' || params.action === 'update') {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(20000)) {
+      return jsonOut({ status: 'busy', message: 'Try again later' });
+    }
+    try {
+      return handle(params);
+    } finally {
+      lock.releaseLock();
+    }
+  }
+  return handle(params);
+}
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * 1つの項目だけを書く(iOS アプリ用): ?action=set&date=YYYY-MM-DD&kind=soil|mist&value=true|false
+ * 同じ日のもう一方の項目には触れない。
+ */
+function setOne(params) {
+  const targetDate = formatDateStr(params.date);
+  const col = params.kind === 'soil' ? 2 : params.kind === 'mist' ? 3 : 0;
+  if (!targetDate || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || !col || (params.value !== 'true' && params.value !== 'false')) {
+    return jsonOut({ status: 'error', message: 'Invalid parameters' });
+  }
+  const value = params.value === 'true';
+  const sheet = getOrCreateSheet();
+  const data = sheet.getDataRange().getValues();
+  let row = -1;
+  for (let i = data.length - 1; i >= 1; i--) {
+    if (formatDateStr(data[i][0]) === targetDate) { row = i + 1; break; }
+  }
+  const now = new Date();
+  if (row > 0) {
+    sheet.getRange(row, col).setValue(value);
+    sheet.getRange(row, 4).setValue(now);
+  } else {
+    sheet.appendRow(["'" + targetDate, col === 2 ? value : false, col === 3 ? value : false, now]);
+  }
+  cleanDuplicateRows(sheet, targetDate);
+  cleanOldLogs(sheet, 730);
+  const updatedRow = sheet.getDataRange().getValues().find(r => formatDateStr(r[0]) === targetDate);
+  return jsonOut({ status: 'success', updated: { date: targetDate, soil: Boolean(updatedRow && updatedRow[1]), mist: Boolean(updatedRow && updatedRow[2]) } });
+}
+
+function handle(params) {
   try {
-    const params = e ? e.parameter : {};
+    if (params.action === 'set') {
+      return setOne(params);
+    }
+
     
     // 【更新処理】?action=update&date=YYYY-MM-DD&soil=true&mist=false
     if (params.action === 'update' && params.date) {
