@@ -1,69 +1,63 @@
 import SwiftUI
 import UIKit
 
-/// 「チェック」: きょうの2つを押して記録する。
-/// 上から「いつ(日付とこの7日)」→ 間 →「やること(2行)」。押す所は親指の届く下に置く。
+/// 「チェック」: 日付 → この7日(日を選ぶ) → その日の2つ。
+/// 帯で選んだ日の記録を、すぐ下の札で付ける。ふだんは「きょう」が選ばれている。
 struct TodayView: View {
     @Environment(LogStore.self) private var store
     @State private var now = Date()
-    @State private var editing: String?
+    /// 帯で選んだ日。nil ならきょう
+    @State private var picked: String?
 
     private var todayKey: String { DayKey.key(for: now) }
-    private var entry: WateringEntry { store.entry(for: todayKey) }
+    private var key: String { picked ?? todayKey }
+    private var day: Date { DayKey.date(from: key) ?? now }
 
     var body: some View {
-        GeometryReader { geo in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    AppHeader()
-                    // いつ: 日付と、きょうで終わる7日を1つのまとまりに
-                    dateHeading
-                        .padding(.top, 14)
-                    WeekStrip(today: now) { key in
-                        editing = key == todayKey ? nil : key
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                AppHeader()
+                dateHeading
+                    .padding(.top, 14)
+                WeekStrip(today: now, selected: key) { k in
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        picked = k == todayKey ? nil : k
                     }
-                    .padding(.top, 18)
-                    Spacer(minLength: 40)
-                    // やること: 下に寄せる
-                    VStack(spacing: 0) {
-                        ForEach(WateringKind.allCases) { kind in
-                            TodayRow(kind: kind, done: entry.value(kind)) {
-                                store.set(kind, !entry.value(kind), on: todayKey)
-                            }
-                        }
-                    }
-                    .overlay(alignment: .bottom) { Hairline() }
                 }
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
-                .frame(minHeight: geo.size.height, alignment: .top)
+                .padding(.top, 18)
+                VStack(spacing: 12) {
+                    ForEach(WateringKind.allCases) { kind in
+                        let done = store.entry(for: key).value(kind)
+                        RecordPill(kind: kind, done: done) { store.set(kind, !done, on: key) }
+                    }
+                }
+                .padding(.top, 28)
             }
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 28)
         }
         .scrollIndicators(.hidden)
         .refreshable { await store.sync() }
         .background(Theme.bg.ignoresSafeArea())
-        .sheet(item: Binding(get: { editing.map(DayTarget.init) }, set: { editing = $0?.key })) { t in
-            DayEditSheetHost(key: t.key)
+        // 日付が変わったら「きょう」に戻す
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = Date(); picked = nil }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            let n = Date()
+            if DayKey.key(for: n) != todayKey { picked = nil }
+            now = n
         }
-        // 日付が変わったら「きょう」を更新する
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = Date() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in now = Date() }
     }
 
-    private struct DayTarget: Identifiable {
-        let key: String
-        var id: String { key }
-    }
-
-    // 見出し: 大きな日付と、小さな曜日
+    // 見出し: 選んだ日を大きく、曜日を小さく
     private var dateHeading: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("\(DayKey.calendar.component(.month, from: now))月\(DayKey.calendar.component(.day, from: now))日")
+            Text("\(DayKey.calendar.component(.month, from: day))月\(DayKey.calendar.component(.day, from: day))日")
                 .font(.maru(40, bold: true, relativeTo: .largeTitle))
                 .foregroundStyle(Theme.text)
-            Text(now.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "ja_JP"))))
+                .contentTransition(.numericText())
+            Text(day.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "ja_JP"))))
                 .font(.maru(14, bold: false, relativeTo: .subheadline))
                 .foregroundStyle(Theme.textMuted)
         }
@@ -75,30 +69,34 @@ struct TodayView: View {
     }
 }
 
-/// この7日。曜日・日付・その日の印。きょう以外は押すと直せる
+/// この7日。押した日が選ばれ、下の札がその日の記録になる
 private struct WeekStrip: View {
     @Environment(LogStore.self) private var store
     let today: Date
-    let onTap: (String) -> Void
+    let selected: String
+    let onSelect: (String) -> Void
 
     var body: some View {
         let cal = DayKey.calendar
         let days = (0..<7).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: today) }
         HStack(spacing: 0) {
             ForEach(days, id: \.self) { d in
-                let e = store.entry(for: DayKey.key(for: d))
+                let k = DayKey.key(for: d)
+                let e = store.entry(for: k)
                 let isToday = cal.isDate(d, inSameDayAs: today)
+                let isSelected = k == selected
                 VStack(spacing: 6) {
                     Text(d.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "ja_JP"))))
                         .font(.maru(11, bold: false, relativeTo: .caption2))
                         .foregroundStyle(Theme.textMuted)
+                    // きょうは緑の字。選んだ日は濃い丸
                     Text("\(cal.component(.day, from: d))")
-                        .font(.maru(14, bold: isToday, relativeTo: .footnote))
+                        .font(.maru(14, bold: isSelected || isToday, relativeTo: .footnote))
                         .monospacedDigit()
-                        .foregroundStyle(isToday ? .white : Theme.text)
+                        .foregroundStyle(isSelected ? .white : isToday ? Theme.green600 : Theme.text)
                         .padding(4)
-                        .frame(minWidth: 30, minHeight: 30)
-                        .background { if isToday { Circle().fill(Theme.text) } }
+                        .frame(minWidth: 32, minHeight: 32)
+                        .background { if isSelected { Circle().fill(Theme.text) } }
                     HStack(spacing: 2) {
                         if e.mist { KindIcon(kind: .mist, size: 10) }
                         if e.soil { KindIcon(kind: .soil, size: 10) }
@@ -108,17 +106,15 @@ private struct WeekStrip: View {
                 }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
-                .onTapGesture { onTap(DayKey.key(for: d)) }
+                .onTapGesture { onSelect(k) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label(d, e, isToday: isToday))
-                .accessibilityAddTraits(isToday ? [] : .isButton)
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             }
         }
     }
-}
 
-private extension WeekStrip {
-    func label(_ d: Date, _ e: WateringEntry, isToday: Bool) -> String {
+    private func label(_ d: Date, _ e: WateringEntry, isToday: Bool) -> String {
         var parts = [DayKey.short(d)]
         if isToday { parts.append("きょう") }
         if e.mist { parts.append("葉水済み") }
@@ -127,35 +123,47 @@ private extension WeekStrip {
     }
 }
 
-/// 1行: 印・名前・右端の丸。押すたびに済み/まだが入れ替わる
-private struct TodayRow: View {
+/// 記録の札: まだは細い枠と空の輪、済みは札ごと緑で満たして印を出す。押すたびに入れ替わる
+struct RecordPill: View {
     let kind: WateringKind
     let done: Bool
+    var height: CGFloat = 84
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 16) {
-                KindIcon(kind: kind, size: 24)
-                    .foregroundStyle(Theme.green500)
-                    .frame(width: 32)
+                KindIcon(kind: kind, size: 22)
+                    .foregroundStyle(done ? .white : Theme.green500)
+                    .frame(width: 30)
                 Text(kind.title)
                     .font(.maru(20, bold: false, relativeTo: .title3))
-                    .foregroundStyle(Theme.text)
+                    .foregroundStyle(done ? .white : Theme.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 8)
-                Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 36, weight: .light))
-                    .foregroundStyle(done ? Theme.green500 : Theme.text.opacity(0.2))
-                    .contentTransition(.symbolEffect(.replace))
+                ZStack {
+                    Circle()
+                        .strokeBorder(Theme.text.opacity(0.22), lineWidth: 1.5)
+                        .opacity(done ? 0 : 1)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white)
+                        .scaleEffect(done ? 1 : 0.3)
+                        .opacity(done ? 1 : 0)
+                }
+                .frame(width: 26, height: 26)
             }
-            .padding(.horizontal, 8)
-            .frame(minHeight: 104)
-            .overlay(alignment: .top) { Hairline() }
-            .contentShape(Rectangle())
+            .padding(.horizontal, 26)
+            .frame(minHeight: height)
+            .background {
+                Capsule().fill(Theme.green500).opacity(done ? 1 : 0)
+                Capsule().strokeBorder(Theme.text.opacity(done ? 0 : 0.16), lineWidth: 1.5)
+            }
+            .contentShape(Capsule())
         }
-        .buttonStyle(RowPressStyle())
+        .buttonStyle(PressStyle())
+        .animation(.spring(response: 0.32, dampingFraction: 0.62), value: done)
         .sensoryFeedback(done ? .success : .impact(weight: .light), trigger: done)
         .accessibilityLabel(kind.title)
         .accessibilityValue(done ? "済み" : "まだ")
@@ -163,19 +171,13 @@ private struct TodayRow: View {
     }
 }
 
-/// 押している間だけ少し薄くする
-private struct RowPressStyle: ButtonStyle {
+/// 押している間だけ少し沈む
+private struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(configuration.isPressed ? 0.55 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-/// 行を区切るごく薄い線
-struct Hairline: View {
-    var body: some View {
-        Rectangle().fill(Theme.text.opacity(0.08)).frame(height: 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
 

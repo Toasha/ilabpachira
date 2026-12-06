@@ -237,42 +237,21 @@ struct DayEditSheet: View {
 
     var body: some View {
         let entry = store.entry(for: key)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             Text(DayKey.date(from: key).map(DayKey.short) ?? key)
                 .font(.maru(24, relativeTo: .title2))
                 .foregroundStyle(Theme.text)
-                .padding(.bottom, 6)
+                .padding(.horizontal, 6)
                 .accessibilityAddTraits(.isHeader)
 
-            ForEach(WateringKind.allCases) { kind in
-                let done = entry.value(kind)
-                Button { store.set(kind, !done, on: key) } label: {
-                    HStack(spacing: 14) {
-                        KindIcon(kind: kind, size: 18)
-                            .foregroundStyle(Theme.green500)
-                            .frame(width: 26)
-                        Text(kind.title)
-                            .font(.maru(16, bold: false, relativeTo: .body))
-                            .foregroundStyle(Theme.text)
-                        Spacer()
-                        Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 24, weight: .regular))
-                            .foregroundStyle(done ? Theme.green500 : Theme.text.opacity(0.22))
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                    .frame(minHeight: 54)
-                    .overlay(alignment: .top) {
-                        Rectangle().fill(Theme.text.opacity(0.07)).frame(height: 1)
-                    }
-                    .contentShape(Rectangle())
+            VStack(spacing: 10) {
+                ForEach(WateringKind.allCases) { kind in
+                    let done = entry.value(kind)
+                    RecordPill(kind: kind, done: done, height: 68) { store.set(kind, !done, on: key) }
                 }
-                .buttonStyle(.plain)
-                .sensoryFeedback(done ? .success : .impact(weight: .light), trigger: done)
-                .accessibilityLabel(kind.title)
-                .accessibilityValue(done ? "済み" : "まだ")
             }
         }
-        .padding(.horizontal, 26)
+        .padding(.horizontal, 20)
         .padding(.top, 30)
         .padding(.bottom, 20)
         .fixedSize(horizontal: false, vertical: true)
