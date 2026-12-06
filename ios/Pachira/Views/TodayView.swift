@@ -1,33 +1,31 @@
 import SwiftUI
-import UIKit
 
 /// 「チェック」: 日付 → この7日(日を選ぶ) → その日の2つ。
 /// 帯で選んだ日の記録を、すぐ下の札で付ける。ふだんは「きょう」が選ばれている。
 struct TodayView: View {
     @Environment(LogStore.self) private var store
-    @State private var now = Date()
-    /// 帯で選んだ日。nil ならきょう
-    @State private var picked: String?
+    let today: Date
+    @Binding var selected: String
+    var showsHeader = true
 
-    private var todayKey: String { DayKey.key(for: now) }
-    private var key: String { picked ?? todayKey }
-    private var day: Date { DayKey.date(from: key) ?? now }
+    private var todayKey: String { DayKey.key(for: today) }
+    private var day: Date { DayKey.date(from: selected) ?? today }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                AppHeader()
+                if showsHeader { AppHeader() }
                 dateHeading
-                    .padding(.top, 14)
-                WeekStrip(today: now, selected: key) { k in
-                    withAnimation(.easeInOut(duration: 0.2)) { picked = k == todayKey ? nil : k }
+                    .padding(.top, showsHeader ? 14 : 0)
+                WeekStrip(today: today, selected: selected) { key in
+                    withAnimation(.easeInOut(duration: 0.2)) { selected = key }
                 }
                 .padding(.top, 18)
                 VStack(spacing: 12) {
                     ForEach(WateringKind.allCases) { kind in
-                        let done = store.entry(for: key).value(kind)
-                        RecordPill(kind: kind, done: done) { store.set(kind, !done, on: key) }
-                            .id("\(key)-\(kind.rawValue)")
+                        let done = store.entry(for: selected).value(kind)
+                        RecordPill(kind: kind, done: done) { store.set(kind, !done, on: selected) }
+                            .id("\(selected)-\(kind.rawValue)")
                             .transition(.opacity)
                     }
                 }
@@ -41,13 +39,6 @@ struct TodayView: View {
         .scrollIndicators(.hidden)
         .refreshable { await store.sync() }
         .background(Theme.bg.ignoresSafeArea())
-        // 日付が変わったら「きょう」に戻す
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = Date(); picked = nil }
-        // 開き直した時・ほかのタブへ移った時も、きょうに戻す(違う日に付けてしまわないように)
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            now = Date(); picked = nil
-        }
-        .onDisappear { picked = nil }
     }
 
     // 見出し: 選んだ日を大きく、曜日を小さく
@@ -67,8 +58,8 @@ struct TodayView: View {
         .accessibilityAddTraits(.isHeader)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottomTrailing) {
-            if picked != nil {
-                Button("きょうへ") { withAnimation(.easeInOut(duration: 0.2)) { picked = nil } }
+            if selected != todayKey {
+                Button("きょうへ") { withAnimation(.easeInOut(duration: 0.2)) { selected = todayKey } }
                     .font(.maru(13, relativeTo: .caption))
                     .foregroundStyle(Theme.green600)
                     .frame(minWidth: 44, minHeight: 44)
@@ -88,7 +79,12 @@ private struct WeekStrip: View {
 
     var body: some View {
         let cal = DayKey.calendar
-        let days = (0..<7).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: today) }
+        // 過去の日を選んだ時も、その日を含む7日間を同じ並びで見せる。
+        let end = cal.startOfDay(for: today)
+        let day = DayKey.date(from: selected) ?? end
+        let distance = cal.dateComponents([.day], from: day, to: end).day ?? 0
+        let offset = max(0, distance / 7) * 7
+        let days = (0..<7).reversed().compactMap { cal.date(byAdding: .day, value: -offset - $0, to: end) }
         HStack(spacing: 0) {
             ForEach(days, id: \.self) { d in
                 let k = DayKey.key(for: d)
@@ -107,7 +103,7 @@ private struct WeekStrip: View {
                         .foregroundStyle(isSelected ? .white : isToday ? Theme.green600 : Theme.text)
                         .padding(4)
                         .frame(minWidth: 32, minHeight: 32)
-                        .background { if isSelected { Circle().fill(Theme.text) } }
+                        .background { if isSelected { Circle().fill(Theme.selectedDay) } }
                     HStack(spacing: 2) {
                         if e.mist { KindIcon(kind: .mist, size: 10) }
                         if e.soil { KindIcon(kind: .soil, size: 10) }

@@ -3,8 +3,10 @@ import ImageIO
 
 /// ローディングの芽(ユーザー作の GIF)を、そのまま動かす。
 struct SproutAnimation: UIViewRepresentable {
+    let plays: Bool
+
     func makeUIView(context: Context) -> UIImageView {
-        let view = UIImageView(image: Self.animatedImage)
+        let view = UIImageView()
         view.contentMode = .scaleAspectFit
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.defaultLow, for: .vertical)
@@ -13,7 +15,10 @@ struct SproutAnimation: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: UIImageView, context: Context) {}
+    func updateUIView(_ uiView: UIImageView, context: Context) {
+        let image = plays ? Self.animatedImage : Self.animatedImage?.images?.last
+        if uiView.image !== image { uiView.image = image }
+    }
 
     private static let animatedImage: UIImage? = {
         guard let url = Bundle.main.url(forResource: "sprout", withExtension: "gif"),
@@ -33,33 +38,30 @@ struct SproutAnimation: UIViewRepresentable {
     }()
 }
 
-/// 水が満ちていく帯(Web 版の3層の波)
+/// 芽の下で、淡い緑の水面がゆっくり揺れる。
 struct WaterBar: View {
+    let paused: Bool
+
     var body: some View {
-        TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: paused)) { context in
+            let t = paused ? 0 : context.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
                 ZStack {
-                    wave(t: t, speed: 0.6, amp: 1.6, base: 0.42, size: geo.size)
-                        .fill(Color(hex: 0x0284C7).opacity(0.45))
-                    wave(t: t, speed: -0.9, amp: 1.3, base: 0.38, size: geo.size)
-                        .fill(Color(hex: 0x06B6D4).opacity(0.65))
-                    wave(t: t, speed: 1.3, amp: 1.0, base: 0.34, size: geo.size)
-                        .fill(Color(hex: 0x38BDF8).opacity(0.85))
+                    Theme.green200
+                    wave(time: t, size: geo.size)
+                        .fill(Theme.green400.opacity(0.6))
                 }
                 .clipShape(Capsule())
             }
-            .padding(2.5)
-            .inset(radius: 8)
         }
     }
 
-    private func wave(t: Double, speed: Double, amp: CGFloat, base: CGFloat, size: CGSize) -> Path {
+    private func wave(time: Double, size: CGSize) -> Path {
         Path { p in
-            let y0 = size.height * base
+            let y0 = size.height * 0.42
             p.move(to: CGPoint(x: 0, y: size.height))
             for x in stride(from: 0, through: size.width, by: 2) {
-                let y = y0 + amp * sin(CGFloat(x / 26) + CGFloat(t * speed * 3))
+                let y = y0 + 1.2 * sin(x / 26 + CGFloat(time * 1.8))
                 p.addLine(to: CGPoint(x: x, y: y))
             }
             p.addLine(to: CGPoint(x: size.width, y: size.height))

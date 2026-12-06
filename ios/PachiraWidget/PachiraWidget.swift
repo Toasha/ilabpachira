@@ -97,51 +97,63 @@ struct PachiraWidgetView: View {
 }
 
 private struct WidgetToggle: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let kind: WateringKind
     let done: Bool
     let compact: Bool
 
     var body: some View {
-        Button(intent: MarkWateredIntent(kind: kind)) {
+        if done {
+            pill
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(kind.title)、済み")
+        } else {
+            Button(intent: MarkWateredIntent(kind: kind)) { pill }
+                .buttonStyle(.plain)
+                .accessibilityLabel(kind.title)
+                .accessibilityValue("まだ")
+        }
+    }
+
+    private var pill: some View {
+        let accented = renderingMode == .accented
+        let filled = done && !accented
+        let ink: Color = accented ? .primary : filled ? .white : Theme.text
+        let markSize: CGFloat = compact ? 12 : 15
+        return HStack(spacing: compact ? 2 : 4) {
+            KindIcon(kind: kind, size: compact ? 13 : 16)
+                .foregroundStyle(accented || filled ? ink : Theme.green500)
+            Text(kind.title)
+                .font(.maru(compact ? 12 : 14, bold: false, relativeTo: .caption))
+                .lineLimit(1)
+                .minimumScaleFactor(0.88)
+                .foregroundStyle(ink)
+            Spacer(minLength: 0)
             Group {
-                if compact {
-                    HStack(spacing: 6) {
-                        icon(14)
-                        Text(kind.title).font(.maru(12)).lineLimit(1).minimumScaleFactor(0.7)
-                        Spacer(minLength: 0)
-                        check(14)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
+                if done {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: markSize, weight: .bold))
+                        .foregroundStyle(ink)
+                        .widgetAccentable(accented)
                 } else {
-                    VStack(spacing: 6) {
-                        icon(24)
-                        Text(kind.title).font(.maru(14)).lineLimit(1).minimumScaleFactor(0.7)
-                        check(16)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Circle().strokeBorder(ink.opacity(accented ? 0.7 : 0.22), lineWidth: 1.5)
                 }
             }
-            .foregroundStyle(done ? .white : Theme.text)
-            .background(
-                RoundedRectangle(cornerRadius: compact ? 14 : 20, style: .continuous)
-                    .fill(done ? AnyShapeStyle(Theme.green400) : AnyShapeStyle(Color.white.opacity(0.55)))
-            )
+            .frame(width: markSize, height: markSize)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(kind.title)
-        .accessibilityValue(done ? "済み" : "まだ")
-    }
-
-    private func icon(_ size: CGFloat) -> some View {
-        KindIcon(kind: kind, size: size)
-            .foregroundStyle(done ? Color.white : Theme.green500)
-    }
-
-    private func check(_ size: CGFloat) -> some View {
-        Image(systemName: done ? "checkmark.circle.fill" : "circle")
-            .font(.system(size: size, weight: .semibold))
+        .padding(.horizontal, compact ? 6 : 8)
+        .frame(maxWidth: .infinity)
+        .frame(height: compact ? 44 : 52)
+        .background {
+            if filled {
+                Capsule().fill(Theme.green500)
+            } else {
+                Capsule()
+                    .strokeBorder(ink.opacity(accented ? (done ? 1 : 0.5) : 0.16), lineWidth: 1.5)
+                    .widgetAccentable(accented && done)
+            }
+        }
+        .contentShape(Capsule())
     }
 }
 
@@ -152,7 +164,7 @@ struct PachiraWidget: Widget {
                 .containerBackground(Theme.bg, for: .widget)
         }
         .configurationDisplayName("今日の水やり")
-        .description("ホーム画面から、土への水やりと葉水を記録できます。")
+        .description("ホーム画面から、葉水と土への水やりを記録できます。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

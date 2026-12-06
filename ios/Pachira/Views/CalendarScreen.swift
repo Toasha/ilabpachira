@@ -2,6 +2,8 @@ import SwiftUI
 
 struct CalendarScreen: View {
     @Environment(LogStore.self) private var store
+    let today: Date
+    let selection: Binding<String>?
     @State private var year: Int
     @State private var month: Int   // 1〜12
     @State private var editing: EditTarget?
@@ -12,8 +14,11 @@ struct CalendarScreen: View {
         var id: String { key }
     }
 
-    init() {
-        let c = DayKey.calendar.dateComponents([.year, .month], from: Date())
+    init(today: Date, selection: Binding<String>? = nil) {
+        self.today = today
+        self.selection = selection
+        let date = selection.flatMap { DayKey.date(from: $0.wrappedValue) } ?? today
+        let c = DayKey.calendar.dateComponents([.year, .month], from: date)
         _year = State(initialValue: c.year ?? 2026)
         _month = State(initialValue: c.month ?? 1)
     }
@@ -25,13 +30,18 @@ struct CalendarScreen: View {
         GeometryReader { geo in
         ScrollView {
             VStack(spacing: 14) {
-                AppHeader()
+                if selection == nil { AppHeader() }
 
                 VStack(spacing: 14) {
                     monthNav
                     // 升目は縦に伸ばし、残りの高さを使い切る
-                    MonthGrid(year: year, month: month, height: max(geo.size.height - chromeHeight, 300), selected: editing?.key) { key in
-                        editing = EditTarget(key: key)
+                    MonthGrid(year: year, month: month, height: max(geo.size.height - chromeHeight, 300),
+                              todayKey: DayKey.key(for: today), selected: selection?.wrappedValue ?? editing?.key) { key in
+                        if let selection {
+                            selection.wrappedValue = key
+                        } else {
+                            editing = EditTarget(key: key)
+                        }
                     }
                     .id("\(year)-\(month)")
                     .transition(.asymmetric(
@@ -61,13 +71,16 @@ struct CalendarScreen: View {
         .scrollIndicators(.hidden)
         .refreshable { await store.sync() }
         .background(Theme.bg.ignoresSafeArea())
+        .onChange(of: selection?.wrappedValue) { _, key in
+            if let key, let date = DayKey.date(from: key) { showMonth(containing: date) }
+        }
         .sheet(item: $editing) { target in
             DayEditSheetHost(key: target.key)
         }
     }
 
     private var isCurrentMonth: Bool {
-        let c = DayKey.calendar.dateComponents([.year, .month], from: Date())
+        let c = DayKey.calendar.dateComponents([.year, .month], from: today)
         return c.year == year && c.month == month
     }
 
@@ -82,7 +95,7 @@ struct CalendarScreen: View {
                 .foregroundStyle(Theme.textMuted)
             Spacer()
             if !isCurrentMonth {
-                Button("今月") { jumpToToday() }
+                Button("今月") { showMonth(containing: today) }
                     .font(.maru(13, relativeTo: .caption))
                     .foregroundStyle(Theme.green600)
                     .frame(minWidth: 44, minHeight: 44)
@@ -118,9 +131,9 @@ struct CalendarScreen: View {
         }
     }
 
-    private func jumpToToday() {
-        let c = DayKey.calendar.dateComponents([.year, .month], from: Date())
-        guard let y = c.year, let m = c.month else { return }
+    private func showMonth(containing date: Date) {
+        let c = DayKey.calendar.dateComponents([.year, .month], from: date)
+        guard let y = c.year, let m = c.month, (y, m) != (year, month) else { return }
         slide = (y, m) > (year, month) ? .trailing : .leading
         withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
             year = y; month = m
@@ -135,7 +148,8 @@ private struct MonthGrid: View {
     let year: Int
     let month: Int
     let height: CGFloat
-    /// シートで開いている日。無ければきょうが選ばれている扱い
+    let todayKey: String
+    /// 左の札またはシートで開いている日。閉じていればきょう。
     let selected: String?
     let onTap: (String) -> Void
 
@@ -162,7 +176,6 @@ private struct MonthGrid: View {
     }
 
     var body: some View {
-        let todayKey = DayKey.key(for: Date())
         let days = cells
         let rowHeight = min(max((height - 24) / CGFloat(days.count / 7), 52), 110)
         VStack(spacing: 4) {
@@ -191,6 +204,7 @@ private struct MonthGrid: View {
 }
 
 private struct DayCell: View {
+    @Environment(\.colorScheme) private var colorScheme
     let cell: MonthGrid.Cell
     let entry: WateringEntry
     let isToday: Bool
@@ -198,15 +212,22 @@ private struct DayCell: View {
     let isSelected: Bool
     let isFuture: Bool
 
+    private var numberColor: Color {
+        if isSelected { return .white }
+        if isToday { return Theme.green600 }
+        if isFuture { return Theme.textMuted.opacity(colorScheme == .dark ? 0.75 : 0.55) }
+        return Theme.text
+    }
+
     var body: some View {
         VStack(spacing: 6) {
             Text("\(cell.day)")
                 .font(.maru(13, bold: isToday || isSelected, relativeTo: .footnote))
                 .monospacedDigit()
-                .foregroundStyle(isSelected ? .white : isToday ? Theme.green600 : isFuture ? Theme.textMuted.opacity(0.55) : Theme.text)
+                .foregroundStyle(numberColor)
                 .padding(3)
                 .frame(minWidth: 28, minHeight: 28)
-                .background { if isSelected { Circle().fill(Theme.text) } }
+                .background { if isSelected { Circle().fill(Theme.selectedDay) } }
             HStack(spacing: 3) {
                 if entry.mist { KindIcon(kind: .mist, size: 11) }
                 if entry.soil { KindIcon(kind: .soil, size: 11) }
@@ -217,13 +238,14 @@ private struct DayCell: View {
         .padding(.top, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .top) {
-            Rectangle().fill(Theme.text.opacity(0.07)).frame(height: 1)
+            Rectangle().fill(Theme.text.opacity(colorScheme == .dark ? 0.16 : 0.07)).frame(height: 1)
         }
         .opacity(cell.inMonth ? 1 : 0)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(isFuture ? [] : .isButton)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityHidden(!cell.inMonth)
     }
 
