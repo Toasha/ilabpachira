@@ -1,81 +1,52 @@
 import SwiftUI
 
-struct CalendarScreen: View {
-    @Environment(LogStore.self) private var store
+/// 月のカレンダー。日を押すと、その日が選ばれる(下の札がその日の記録になる)
+struct MonthCalendar: View {
     let today: Date
-    let selection: Binding<String>?
+    @Binding var selection: String
+    /// 升目(曜日の行を含む)に使える高さ
+    let gridHeight: CGFloat
     @State private var year: Int
     @State private var month: Int   // 1〜12
-    @State private var editing: EditTarget?
     @State private var slide: Edge = .trailing
 
-    struct EditTarget: Identifiable {
-        let key: String
-        var id: String { key }
-    }
-
-    init(today: Date, selection: Binding<String>? = nil) {
+    init(today: Date, selection: Binding<String>, gridHeight: CGFloat) {
         self.today = today
-        self.selection = selection
-        let date = selection.flatMap { DayKey.date(from: $0.wrappedValue) } ?? today
+        _selection = selection
+        self.gridHeight = gridHeight
+        let date = DayKey.date(from: selection.wrappedValue) ?? today
         let c = DayKey.calendar.dateComponents([.year, .month], from: date)
         _year = State(initialValue: c.year ?? 2026)
         _month = State(initialValue: c.month ?? 1)
     }
 
-    /// 升目以外(見出し・曜日・合計)の高さ。文字の大きさに合わせて伸ばす
-    @ScaledMetric(relativeTo: .body) private var chromeHeight: CGFloat = 200
-
     var body: some View {
-        GeometryReader { geo in
-        ScrollView {
-            VStack(spacing: 14) {
-                if selection == nil { AppHeader() }
-
-                VStack(spacing: 14) {
-                    monthNav
-                    // 升目は縦に伸ばし、残りの高さを使い切る
-                    MonthGrid(year: year, month: month, height: max(geo.size.height - chromeHeight, 300),
-                              todayKey: DayKey.key(for: today), selected: selection?.wrappedValue ?? editing?.key) { key in
-                        if let selection {
-                            selection.wrappedValue = key
-                        } else {
-                            editing = EditTarget(key: key)
-                        }
-                    }
-                    .id("\(year)-\(month)")
-                    .transition(.asymmetric(
-                        insertion: .move(edge: slide).combined(with: .opacity),
-                        removal: .move(edge: slide == .trailing ? .leading : .trailing).combined(with: .opacity)
-                    ))
-                    .padding(6)
-                    .clipped()
-                    .padding(-6)
-
-                }
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 30)
-                        .onEnded { v in
-                            guard abs(v.translation.width) > abs(v.translation.height) else { return }
-                            shiftMonth(v.translation.width < 0 ? 1 : -1)
-                        }
-                )
+        VStack(spacing: 10) {
+            monthNav
+            MonthGrid(year: year, month: month, height: gridHeight,
+                      todayKey: DayKey.key(for: today), selected: selection) { key in
+                withAnimation(.easeInOut(duration: 0.2)) { selection = key }
             }
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 16)
+            .id("\(year)-\(month)")
+            .transition(.asymmetric(
+                insertion: .move(edge: slide).combined(with: .opacity),
+                removal: .move(edge: slide == .trailing ? .leading : .trailing).combined(with: .opacity)
+            ))
+            .padding(6)
+            .clipped()
+            .padding(-6)
         }
-        }
-        .scrollIndicators(.hidden)
-        .refreshable { await store.sync() }
-        .background(Theme.bg.ignoresSafeArea())
-        .onChange(of: selection?.wrappedValue) { _, key in
-            if let key, let date = DayKey.date(from: key) { showMonth(containing: date) }
-        }
-        .sheet(item: $editing) { target in
-            DayEditSheetHost(key: target.key)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 30)
+                .onEnded { v in
+                    guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                    shiftMonth(v.translation.width < 0 ? 1 : -1)
+                }
+        )
+        // 「きょうへ」やきょうに戻った時は、その日の月を出す
+        .onChange(of: selection) { _, key in
+            if let date = DayKey.date(from: key) { showMonth(containing: date) }
         }
     }
 
@@ -149,8 +120,8 @@ private struct MonthGrid: View {
     let month: Int
     let height: CGFloat
     let todayKey: String
-    /// 左の札またはシートで開いている日。閉じていればきょう。
-    let selected: String?
+    /// 選んだ日(下の札が指している日)
+    let selected: String
     let onTap: (String) -> Void
 
     private let weekdays = ["日", "月", "火", "水", "木", "金", "土"]
@@ -192,7 +163,7 @@ private struct MonthGrid: View {
                     let isFuture = cell.key > todayKey
                     Button { onTap(cell.key) } label: {
                         DayCell(cell: cell, entry: store.entry(for: cell.key), isToday: cell.key == todayKey,
-                                isSelected: cell.key == (selected ?? todayKey), isFuture: isFuture)
+                                isSelected: cell.key == selected, isFuture: isFuture)
                             .frame(minHeight: rowHeight)
                     }
                     .buttonStyle(PressStyle())
@@ -256,64 +227,4 @@ private struct DayCell: View {
         if entry.soil { parts.append("土への水やり済み") }
         return parts.joined(separator: "、")
     }
-}
-
-// MARK: - 1日の記録を直す
-
-struct DayEditSheet: View {
-    @Environment(LogStore.self) private var store
-    let key: String
-
-    var body: some View {
-        let entry = store.entry(for: key)
-        VStack(alignment: .leading, spacing: 14) {
-            let d = DayKey.date(from: key) ?? Date()
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("\(DayKey.calendar.component(.month, from: d))月\(DayKey.calendar.component(.day, from: d))日")
-                    .font(.maru(26, bold: true, relativeTo: .title2))
-                    .foregroundStyle(Theme.text)
-                Text(d.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "ja_JP"))))
-                    .font(.maru(13, bold: false, relativeTo: .subheadline))
-                    .foregroundStyle(Theme.textMuted)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .padding(.horizontal, 6)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-
-            VStack(spacing: 10) {
-                ForEach(WateringKind.allCases) { kind in
-                    let done = entry.value(kind)
-                    RecordPill(kind: kind, done: done, height: 68) { store.set(kind, !done, on: key) }
-                }
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 30)
-        .padding(.bottom, 20)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { g in Color.clear.preference(key: SheetHeightKey.self, value: g.size.height) })
-        .frame(maxHeight: .infinity, alignment: .top)
-    }
-}
-
-/// 1日の記録を直すシート。中身の高さに合わせて開く
-struct DayEditSheetHost: View {
-    let key: String
-    @State private var height: CGFloat = 240
-
-    var body: some View {
-        DayEditSheet(key: key)
-            .onPreferenceChange(SheetHeightKey.self) { if $0 > 0 { height = $0 } }
-            .presentationDetents([.height(height)])
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(32)
-            .presentationBackground(Theme.bg)
-    }
-}
-
-private struct SheetHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

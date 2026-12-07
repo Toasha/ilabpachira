@@ -1,63 +1,46 @@
 import SwiftUI
 
-/// 「チェック」: 日付 → この7日(日を選ぶ) → その日の2つ。
-/// 帯で選んだ日の記録を、すぐ下の札で付ける。ふだんは「きょう」が選ばれている。
-struct TodayView: View {
+/// 選んだ日と、その日の2つの札。片手で押せるように画面の下に置く。
+/// 日付はカレンダーの「12月」より小さくし、見出しが2つ並んで重くならないようにする
+struct DayPanel: View {
     @Environment(LogStore.self) private var store
     let today: Date
     @Binding var selected: String
-    var showsHeader = true
 
     private var todayKey: String { DayKey.key(for: today) }
     private var day: Date { DayKey.date(from: selected) ?? today }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if showsHeader { AppHeader() }
-                dateHeading
-                    .padding(.top, showsHeader ? 14 : 0)
-                WeekStrip(today: today, selected: selected) { key in
-                    withAnimation(.easeInOut(duration: 0.2)) { selected = key }
+        VStack(alignment: .leading, spacing: 12) {
+            heading
+            VStack(spacing: 10) {
+                ForEach(WateringKind.allCases) { kind in
+                    let done = store.entry(for: selected).value(kind)
+                    RecordPill(kind: kind, done: done, height: 72) { store.set(kind, !done, on: selected) }
+                        .id("\(selected)-\(kind.rawValue)")
+                        .transition(.opacity)
                 }
-                .padding(.top, 18)
-                VStack(spacing: 12) {
-                    ForEach(WateringKind.allCases) { kind in
-                        let done = store.entry(for: selected).value(kind)
-                        RecordPill(kind: kind, done: done) { store.set(kind, !done, on: selected) }
-                            .id("\(selected)-\(kind.rawValue)")
-                            .transition(.opacity)
-                    }
-                }
-                .padding(.top, 28)
             }
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 28)
         }
-        .scrollIndicators(.hidden)
-        .refreshable { await store.sync() }
-        .background(Theme.bg.ignoresSafeArea())
     }
 
-    // 見出し: 選んだ日を大きく、曜日を小さく
-    private var dateHeading: some View {
+    // 選んだ日を大きめに、曜日を小さく。
+    // 「きょうへ」は行の上に重ねて置く(出ても消えても、行の高さと下の札の位置が変わらないように)
+    private var heading: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("\(DayKey.calendar.component(.month, from: day))月\(DayKey.calendar.component(.day, from: day))日")
-                .font(.maru(40, bold: true, relativeTo: .largeTitle))
+                .font(.maru(26, bold: true, relativeTo: .title2))
                 .foregroundStyle(Theme.text)
                 .contentTransition(.numericText())
             Text(day.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "ja_JP"))))
-                .font(.maru(14, bold: false, relativeTo: .subheadline))
+                .font(.maru(13, bold: false, relativeTo: .subheadline))
                 .foregroundStyle(Theme.textMuted)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottomTrailing) {
+        .padding(.trailing, 72)
+        .overlay(alignment: Alignment(horizontal: .trailing, vertical: .firstTextBaseline)) {
             if selected != todayKey {
                 Button("きょうへ") { withAnimation(.easeInOut(duration: 0.2)) { selected = todayKey } }
                     .font(.maru(13, relativeTo: .caption))
@@ -67,67 +50,7 @@ struct TodayView: View {
             }
         }
         .padding(.horizontal, 6)
-    }
-}
-
-/// この7日。押した日が選ばれ、下の札がその日の記録になる
-private struct WeekStrip: View {
-    @Environment(LogStore.self) private var store
-    let today: Date
-    let selected: String
-    let onSelect: (String) -> Void
-
-    var body: some View {
-        let cal = DayKey.calendar
-        // 過去の日を選んだ時も、その日を含む7日間を同じ並びで見せる。
-        let end = cal.startOfDay(for: today)
-        let day = DayKey.date(from: selected) ?? end
-        let distance = cal.dateComponents([.day], from: day, to: end).day ?? 0
-        let offset = max(0, distance / 7) * 7
-        let days = (0..<7).reversed().compactMap { cal.date(byAdding: .day, value: -offset - $0, to: end) }
-        HStack(spacing: 0) {
-            ForEach(days, id: \.self) { d in
-                let k = DayKey.key(for: d)
-                let e = store.entry(for: k)
-                let isToday = cal.isDate(d, inSameDayAs: today)
-                let isSelected = k == selected
-                Button { onSelect(k) } label: {
-                VStack(spacing: 6) {
-                    Text(d.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "ja_JP"))))
-                        .font(.maru(11, bold: false, relativeTo: .caption2))
-                        .foregroundStyle(Theme.textMuted)
-                    // きょうは緑の字。選んだ日は濃い丸
-                    Text("\(cal.component(.day, from: d))")
-                        .font(.maru(14, bold: isSelected || isToday, relativeTo: .footnote))
-                        .monospacedDigit()
-                        .foregroundStyle(isSelected ? .white : isToday ? Theme.green600 : Theme.text)
-                        .padding(4)
-                        .frame(minWidth: 32, minHeight: 32)
-                        .background { if isSelected { Circle().fill(Theme.selectedDay) } }
-                    HStack(spacing: 2) {
-                        if e.mist { KindIcon(kind: .mist, size: 10) }
-                        if e.soil { KindIcon(kind: .soil, size: 10) }
-                    }
-                    .foregroundStyle(Theme.green500)
-                    .frame(height: 12)
-                }
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(label(d, e, isToday: isToday))
-                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-            }
-        }
-    }
-
-    private func label(_ d: Date, _ e: WateringEntry, isToday: Bool) -> String {
-        var parts = [DayKey.short(d)]
-        if isToday { parts.append("きょう") }
-        if e.mist { parts.append("葉水済み") }
-        if e.soil { parts.append("土への水やり済み") }
-        return parts.joined(separator: "、")
+        .accessibilityElement(children: .contain)
     }
 }
 

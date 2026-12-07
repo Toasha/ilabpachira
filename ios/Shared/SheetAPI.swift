@@ -49,7 +49,7 @@ struct SheetAPI: Sendable {
     func fetchAll() async throws -> [String: WateringEntry] {
         #if DEBUG
         if TestMode.isMock {
-            try await Task.sleep(for: .milliseconds(700))
+            try await Task.sleep(for: .milliseconds(TestMode.isSlow ? 6000 : 700))
             if TestMode.isOffline { throw APIError.transient }
             return MockSheet.load()
         }
@@ -64,7 +64,7 @@ struct SheetAPI: Sendable {
     func send(_ change: PendingChange, fallback: WateringEntry) async throws {
         #if DEBUG
         if TestMode.isMock {
-            try await Task.sleep(for: .milliseconds(400))
+            try await Task.sleep(for: .milliseconds(TestMode.isSlow ? 6000 : 400))
             if TestMode.isOffline { throw APIError.transient }
             var logs = MockSheet.load()
             var e = logs[change.date] ?? .empty(change.date)

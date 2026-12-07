@@ -29,11 +29,9 @@ struct MarkWateredIntent: AppIntent {
             return true
         }
         guard changed else { return .result() }
-        // 見た目はすぐ変える。送るのは短い時間だけ試し、だめならアプリを開いた時に送る
+        // 通信を待つと、終わるまでウィジェットの見た目が変わらない。ここでは手元に保存するだけにして、すぐ終える。
+        // 送るのは、このあとの描き直し(WateringProvider)とアプリを開いた時
         WidgetCenter.shared.reloadAllTimelines()
-        _ = await withDeadline(seconds: 5) {
-            await SyncEngine.shared.flush(api: SheetAPI(timeout: 4))
-        }
         return .result()
     }
 }

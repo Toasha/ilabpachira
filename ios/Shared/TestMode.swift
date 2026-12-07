@@ -2,24 +2,27 @@ import Foundation
 
 /// 開発用の試験モード(Debug ビルドだけ)。
 /// 本物のスプレッドシートの代わりに、端末の中の偽のシートを使う。手元の記録も別のファイルに分ける。
-/// 起動の引数: -mockSheet(試験モード)、-mockOffline(つながらない状態)、-mockReset(偽のシートと記録を作り直す)
+/// 起動の引数: -mockSheet(試験モード)、-mockOffline(つながらない状態)、-mockSlow(通信が遅い状態)、-mockReset(偽のシートと記録を作り直す)
 enum TestMode {
     private static let defaults = UserDefaults(suiteName: LogFile.appGroup)
 
     #if DEBUG
     static var isMock: Bool { defaults?.bool(forKey: "mockSheet") ?? false }
     static var isOffline: Bool { defaults?.bool(forKey: "mockOffline") ?? false }
+    static var isSlow: Bool { defaults?.bool(forKey: "mockSlow") ?? false }
 
     /// アプリの起動時に呼ぶ。ウィジェットも同じ設定を読めるよう App Group に書く。
     static func applyLaunchArguments() {
         let args = ProcessInfo.processInfo.arguments
         defaults?.set(args.contains("-mockSheet"), forKey: "mockSheet")
         defaults?.set(args.contains("-mockOffline"), forKey: "mockOffline")
+        defaults?.set(args.contains("-mockSlow"), forKey: "mockSlow")
         if args.contains("-mockReset") { MockSheet.reset() }
     }
     #else
     static let isMock = false
     static let isOffline = false
+    static let isSlow = false
     static func applyLaunchArguments() {}
     #endif
 }

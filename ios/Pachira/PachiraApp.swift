@@ -1,27 +1,10 @@
 import SwiftUI
-import UIKit
 
 @main
 struct PachiraApp: App {
     @State private var store: LogStore
 
     init() {
-        // タブバー: 選ばれていない側は薄い字、書体は丸ゴシック。
-        // iOS 26 のガラスのタブバーは UITabBarItem.appearance() を見ないので、UITabBarAppearance で渡す。
-        let muted = UIColor(Theme.textMuted)
-        let selected = UIColor(Theme.green600)
-        let font = UIFont(name: "ZenMaruGothic-Bold", size: 10) ?? .systemFont(ofSize: 10, weight: .semibold)
-        let look = UITabBarAppearance()
-        look.configureWithDefaultBackground()
-        for layout in [look.stackedLayoutAppearance, look.inlineLayoutAppearance, look.compactInlineLayoutAppearance] {
-            layout.normal.iconColor = muted
-            layout.normal.titleTextAttributes = [.font: font, .foregroundColor: muted]
-            layout.selected.iconColor = selected
-            layout.selected.titleTextAttributes = [.font: font, .foregroundColor: selected]
-        }
-        UITabBar.appearance().standardAppearance = look
-        UITabBar.appearance().scrollEdgeAppearance = look
-        UITabBar.appearance().unselectedItemTintColor = muted
         TestMode.applyLaunchArguments()
         _store = State(initialValue: LogStore())
     }
@@ -43,39 +26,31 @@ struct PachiraApp: App {
     }
 }
 
+/// 1ページ: 上にカレンダー、下に選んだ日と2つの札(片手で押せるように)。
+/// 幅が広い時(iPhone Duo を開いた時)は、左に選んだ日と札、右にカレンダーの2列
 struct RootView: View {
     @Environment(LogStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
     @State private var today = Date()
     @State private var selected = DayKey.key(for: Date())
-    @State private var tab = Tab.check
 
-    private enum Tab { case check, calendar }
+    /// 升目以外(見出し・月の行・下の札など)の高さ。文字の大きさに合わせて伸ばす
+    @ScaledMetric(relativeTo: .body) private var reservedTall: CGFloat = 376
+    @ScaledMetric(relativeTo: .body) private var reservedWide: CGFloat = 130
 
     var body: some View {
         GeometryReader { geo in
             if store.hasLoadedOnce {
-                if geo.size.width >= 700 {
-                    VStack(spacing: 14) {
-                        AppHeader().padding(.horizontal, 20)
-                        HStack(spacing: 0) {
-                            TodayView(today: today, selected: $selected, showsHeader: false)
-                            Divider()
-                            CalendarScreen(today: today, selection: $selected)
-                        }
+                ScrollView {
+                    Group {
+                        if geo.size.width >= 700 { wide(geo.size) } else { tall(geo.size) }
                     }
-                    .background(Theme.bg.ignoresSafeArea())
-                } else {
-                    TabView(selection: $tab) {
-                        TodayView(today: today, selected: $selected)
-                            .tabItem { tabLabel("チェック", "checkmark.circle", on: tab == .check) }
-                            .tag(Tab.check)
-                        CalendarScreen(today: today)
-                            .tabItem { tabLabel("カレンダー", "calendar", on: tab == .calendar) }
-                            .tag(Tab.calendar)
-                    }
-                    .onChange(of: tab) { resetToToday() }
+                    .frame(minHeight: geo.size.height, alignment: .top)
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.hidden)
+                .refreshable { await store.sync() }
+                .background(Theme.bg.ignoresSafeArea())
             } else {
                 FirstLoadView()
             }
@@ -85,11 +60,41 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.35), value: store.hasLoadedOnce)
     }
 
-    /// 印は色つきの絵として渡す(iOS 26 のガラスのタブバーは選ばれていない側の色の指定を見ないため)。字の色は変えられない
-    private func tabLabel(_ title: String, _ symbol: String, on: Bool) -> some View {
-        let color = UIColor(on ? Theme.green600 : Theme.textMuted)
-        let image = UIImage(systemName: symbol)?.withTintColor(color, renderingMode: .alwaysOriginal) ?? UIImage()
-        return Label { Text(title) } icon: { Image(uiImage: image) }
+    private func tall(_ size: CGSize) -> some View {
+        VStack(spacing: 0) {
+            AppHeader()
+            MonthCalendar(today: today, selection: $selected,
+                          gridHeight: max(size.height - reservedTall, 300))
+                .padding(.top, 12)
+            Spacer(minLength: 20)
+            DayPanel(today: today, selected: $selected)
+        }
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 32)
+    }
+
+    private func wide(_ size: CGSize) -> some View {
+        VStack(spacing: 14) {
+            AppHeader()
+            HStack(alignment: .top, spacing: 0) {
+                // 札は下(持った手の親指が届くように)
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    DayPanel(today: today, selected: $selected)
+                }
+                .frame(maxWidth: 420, maxHeight: .infinity)
+                .padding(.trailing, 20)
+                Divider()
+                MonthCalendar(today: today, selection: $selected,
+                              gridHeight: max(size.height - reservedWide, 300))
+                    .padding(.leading, 20)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 32)
+        .frame(minHeight: size.height, alignment: .top)
     }
 
     private func resetToToday() {

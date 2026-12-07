@@ -28,18 +28,31 @@ struct WateringProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WateringSnapshot>) -> Void) {
         Task {
-            // 研究室のほかの人の記録も拾う。時間がかかる時は手元の記録で描く
+            let local = LogFile.load()
+            if !local.pending.isEmpty {
+                // ボタンを押した直後: 通信を待たずに、手元の記録ですぐ描く。
+                // 送るのは描いた後に試す。送れなかった時のために、1分後にもう一度描き直す
+                completion(Self.timeline(local, next: Date().addingTimeInterval(60)))
+                _ = await withDeadline(seconds: 8) {
+                    await SyncEngine.shared.flush(api: SheetAPI(timeout: 6))
+                }
+                return
+            }
+            // ふだん: 研究室のほかの人の記録も拾う。時間がかかる時は手元の記録で描く
             _ = await withDeadline(seconds: 8) {
                 await SyncEngine.shared.sync(api: SheetAPI(timeout: 6))
             }
-            let file = LogFile.load()
-            let now = Date()
-            let cal = DayKey.calendar
-            let midnight = cal.startOfDay(for: cal.date(byAdding: .day, value: 1, to: now)!)
-            let entries = [WateringSnapshot.from(file, at: now), WateringSnapshot.from(file, at: midnight)]
-            let next = min(now.addingTimeInterval(60 * 60), midnight)
-            completion(Timeline(entries: entries, policy: .after(next)))
+            completion(Self.timeline(LogFile.load(), next: Date().addingTimeInterval(60 * 60)))
         }
+    }
+
+    /// 今と、次の0時(日付が変わったら「きょう」を空にする)の2つ
+    private static func timeline(_ file: LogFile, next: Date) -> Timeline<WateringSnapshot> {
+        let now = Date()
+        let cal = DayKey.calendar
+        let midnight = cal.startOfDay(for: cal.date(byAdding: .day, value: 1, to: now) ?? now)
+        let entries = [WateringSnapshot.from(file, at: now), WateringSnapshot.from(file, at: midnight)]
+        return Timeline(entries: entries, policy: .after(min(next, midnight)))
     }
 }
 
@@ -57,7 +70,7 @@ struct PachiraWidgetView: View {
     }
 
     private var small: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 SproutMark().frame(width: 16, height: 16)
                 Text(DayKey.short(entry.date))
@@ -143,7 +156,7 @@ private struct WidgetToggle: View {
         }
         .padding(.horizontal, compact ? 6 : 8)
         .frame(maxWidth: .infinity)
-        .frame(height: compact ? 44 : 52)
+        .frame(minHeight: compact ? 44 : 52, maxHeight: .infinity)
         .background {
             if filled {
                 Capsule().fill(Theme.green500)
@@ -153,7 +166,8 @@ private struct WidgetToggle: View {
                     .widgetAccentable(accented && done)
             }
         }
-        .contentShape(Capsule())
+        // 押せる範囲はカプセルの角まで含む四角(端を押してアプリが開かないように)
+        .contentShape(Rectangle())
     }
 }
 
