@@ -1,42 +1,52 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>プライバシーポリシー | パキラの水やり</title>
-  <style>
-    body { margin: 0; background: #e9f2e6; color: #2c3e29; font-family: -apple-system, "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif; line-height: 1.8; }
-    main { max-width: 640px; margin: 0 auto; padding: 48px 24px 64px; }
-    h1 { font-size: 1.4rem; margin: 0 0 24px; }
-    h2 { font-size: 1.05rem; margin: 32px 0 8px; }
-    p, li { font-size: 0.95rem; }
-    .date { color: #687d64; font-size: 0.85rem; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e9f2e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141a13" media="(prefers-color-scheme: dark)">
+<title>プライバシーポリシー - パキラの水やり記録</title>
+<link rel="icon" href="app-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="doc.css">
 </head>
 <body>
 <main>
+  <a class="back" href="./"><img src="app-icon.png" alt="">パキラの水やり記録</a>
   <h1>プライバシーポリシー</h1>
-  <p>このポリシーは、iOS アプリ「パキラの水やり」(以下、本アプリ)での情報の扱いを定めます。</p>
+  <p>パキラの水やり記録(iPhone のアプリと、このサイトの記録のページ)は、研究室のパキラに水をやった記録を、研究室のみんなで共有するためのものです。名前や連絡先など、あなたを見分ける情報は集めません。利用状況の分析や広告のための仕組みも入れていません。</p>
 
-  <h2>集める情報</h2>
-  <p>本アプリが扱うのは、日付と「土への水やり」「葉水」を行ったかどうかの記録だけです。名前、メールアドレス、位置情報、端末の識別子などの個人情報は集めません。</p>
+  <h2>送るもの</h2>
+  <p>記録の札を押すと、次の情報を、研究室で使っている Google スプレッドシートに送ります。送り先は Google Apps Script です。</p>
+  <ul>
+    <li>記録した日付</li>
+    <li>その日に「土への水やり」と「葉水」をしたかどうか</li>
+  </ul>
+  <p>スプレッドシートには、この記録と、最後に変えた日時が残ります。誰が押したかは残りません。記録は研究室のみんなで共有していて、アプリを使う人なら誰でも見たり変えたりできます。</p>
+  <p>送るときと、みんなの記録を読み込むときに、IPアドレスなどの通信の情報が Google に伝わります。Google での扱いは、<a href="https://policies.google.com/privacy?hl=ja">Google のプライバシーポリシー</a>に従います。</p>
 
-  <h2>保存する場所</h2>
-  <p>記録は、端末の中と、開発者が管理する Google スプレッドシートに保存します。記録は本アプリを使う人どうしで共有され、だれが記録したかは残りません。2 年より古い記録は自動で消します。</p>
+  <h2>端末の中に保存するもの</h2>
+  <p>電波が弱いときもすぐ記録できるように、記録の写しと、まだ送れていない記録を、端末の中に保存します。ホーム画面のウィジェットに表示するため、アプリとウィジェットが共有する場所に置きます。</p>
 
-  <h2>第三者への提供</h2>
-  <p>記録を第三者に提供・販売することはありません。広告や行動の追跡、分析の仕組みは使っていません。</p>
+  <h2>情報を消すには</h2>
+  <p>アプリを削除すると、端末の中の記録は消えます。スプレッドシートの記録はみんなで共有しているので、アプリで札をもう一度押して取り消すか、研究室で管理している人に頼んでください。</p>
 
   <h2>このサイトについて</h2>
-  <p>このサイトは GitHub Pages に置いています。ページを開くと、IPアドレスが GitHub に記録されます。</p>
+  <p>このサイトは GitHub Pages に置いています。ページを開くと、IPアドレスが GitHub に記録されます。文字の表示に Google Fonts を使っているので、IPアドレスとブラウザの情報が Google に伝わります。</p>
 
   <h2>お問い合わせ</h2>
-  <p>メールをいただいたときは、メールアドレスと書かれた内容を、返信と不具合の調査のためだけに使います。ほかの誰かには渡しません。</p>
+  <p>メールをいただいたときは、メールアドレスと書かれた内容を、返信と不具合の調査のためだけに使います。ほかの誰かには渡しません。消してほしいときは、同じアドレスにお知らせください。</p>
   <p>開発者: とあしゃ<br><a href="mailto:support@toasha.me">support@toasha.me</a></p>
 
   <h2>このポリシーの変更</h2>
   <p>内容を変えるときは、このページでお知らせします。</p>
-  <p class="date">2026年12月6日 制定</p>
+  <p>2026年12月7日 制定</p>
 </main>
+<footer>
+  <nav><a href="./">記録を開く</a><a href="support.html">サポート</a><a href="privacy.html">プライバシーポリシー</a></nav>
+  <span>© 2026 とあしゃ</span>
+</footer>
 </body>
 </html>

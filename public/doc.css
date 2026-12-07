@@ -1,0 +1,47 @@
+/* プライバシーポリシーとサポートのページ。アプリと同じ緑の色で、丸ゴシックにする */
+:root {
+  --bg: #e9f2e6;
+  --card: #dce8d7;
+  --text: #2c3e29;
+  --muted: #687d64;
+  --link: #4c6f3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141a13;
+    --card: #1e281c;
+    --text: #dde8d9;
+    --muted: #9db098;
+    --link: #a9d38f;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { background: var(--bg); }
+body {
+  color: var(--text);
+  font-family: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+  line-height: 1.9;
+  font-size: 15px;
+}
+main { width: min(40em, 100%); margin: 0 auto; padding: 48px 16px 64px; }
+.back { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-size: 14px; }
+.back img { width: 32px; height: 32px; border-radius: 8px; }
+h1 { font-weight: 700; font-size: clamp(26px, 6vw, 34px); line-height: 1.4; margin: 28px 0 8px; }
+h2 { font-size: 17px; font-weight: 700; margin: 36px 0 8px; }
+p, li { word-break: auto-phrase; }
+p + p { margin-top: 8px; }
+ul { padding-left: 1.2em; display: grid; gap: 6px; margin-top: 8px; }
+a { color: var(--link); }
+dl { display: grid; gap: 20px; margin-top: 8px; }
+dt { font-weight: 700; }
+dd { color: var(--muted); margin-top: 2px; }
+.card { background: var(--card); border-radius: 16px; padding: 16px 18px; margin-top: 12px; }
+ol.card { padding-left: 2.4em; display: grid; gap: 6px; }
+footer {
+  padding: 0 16px 48px; text-align: center;
+  font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: var(--muted);
+  display: grid; gap: 6px;
+}
+footer a { color: inherit; text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+footer nav { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }

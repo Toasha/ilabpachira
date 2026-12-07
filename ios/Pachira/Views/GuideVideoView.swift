@@ -22,6 +22,14 @@ struct GuideVideoView: View {
                 .clipShape(.rect(cornerRadius: 28))
                 .padding(.top, 16)
                 .accessibilityLabel("ウィジェットを置く手順の動画")
+            Spacer(minLength: 12)
+            HStack(spacing: 24) {
+                Link("サポート", destination: URL(string: "https://pachira.toasha.me/support.html")!)
+                Link("プライバシーポリシー", destination: URL(string: "https://pachira.toasha.me/privacy.html")!)
+            }
+            .font(.maru(13, bold: false, relativeTo: .footnote))
+            .foregroundStyle(Theme.textMuted)
+            .frame(minHeight: 44)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

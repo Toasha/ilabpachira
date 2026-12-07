@@ -1,28 +1,53 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>サポート | パキラの水やり</title>
-  <style>
-    body { margin: 0; background: #e9f2e6; color: #2c3e29; font-family: -apple-system, "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif; line-height: 1.8; }
-    main { max-width: 640px; margin: 0 auto; padding: 48px 24px 64px; }
-    h1 { font-size: 1.4rem; margin: 0 0 24px; }
-    h2 { font-size: 1.05rem; margin: 32px 0 8px; }
-    p, li { font-size: 0.95rem; }
-    .date { color: #687d64; font-size: 0.85rem; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#e9f2e6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141a13" media="(prefers-color-scheme: dark)">
+<title>サポート - パキラの水やり記録</title>
+<link rel="icon" href="app-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="doc.css">
 </head>
 <body>
 <main>
+  <a class="back" href="./"><img src="app-icon.png" alt="">パキラの水やり記録</a>
   <h1>サポート</h1>
-  <p>「パキラの水やり」は、研究室で育てているパキラの水やりを、みんなで記録する iPhone アプリです。</p>
   <h2>使い方</h2>
-  <p>「チェック」で、きょうの土への水やりと葉水を押して記録します。ホーム画面のウィジェットからも記録できます。過去の日は「カレンダー」から直せます。</p>
+  <ol class="card">
+    <li>水をやったら、下の「葉水」か「土への水やり」の札を押します。札が緑になれば記録できています</li>
+    <li>まちがえたときは、もう一度押すと取り消せます</li>
+    <li>前の日の記録は、カレンダーでその日を選んでから札を押します</li>
+  </ol>
+  <h2>よくある質問</h2>
+  <dl>
+    <div>
+      <dt>ウィジェットを置きたい</dt>
+      <dd>アプリの右上の「i」を押すと、置き方の動画が流れます。動画を流したままホーム画面に移ると、小さな窓で流れ続けるので、見ながら置けます。</dd>
+    </div>
+    <div>
+      <dt>ウィジェットで押した記録を取り消したい</dt>
+      <dd>押しまちがいを防ぐため、ウィジェットでは取り消せません。アプリを開いて、緑の札をもう一度押してください。</dd>
+    </div>
+    <div>
+      <dt>右上に雲に線の入った印が出ています</dt>
+      <dd>つながらなかったので、まだ送れていない記録があります。記録は端末の中に残っていて、つながったときに自動で送ります。</dd>
+    </div>
+    <div>
+      <dt>ほかの人の記録が出てきません</dt>
+      <dd>画面を下に引っぱると、みんなの記録を読み込み直します。アプリを開いたときにも読み込みます。</dd>
+    </div>
+  </dl>
   <h2>お問い合わせ</h2>
-  <p>不具合やご質問は、iPhone の機種と iOS のバージョンを添えて、こちらへお送りください。</p>
-  <p><a href="mailto:support@toasha.me">support@toasha.me</a></p>
-  <p class="date"><a href="privacy.html">プライバシーポリシー</a></p>
+  <p>問題が解決しない時や、気づいたことがある時は、こちらにお送りください。1人で作っているので、返信まで数日かかることがあります。</p>
+  <p><a href="mailto:support@toasha.me?subject=%E3%83%91%E3%82%AD%E3%83%A9%E3%81%AE%E6%B0%B4%E3%82%84%E3%82%8A%E8%A8%98%E9%8C%B2%20%E3%81%AE%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B">support@toasha.me</a></p>
 </main>
+<footer>
+  <nav><a href="./">記録を開く</a><a href="support.html">サポート</a><a href="privacy.html">プライバシーポリシー</a></nav>
+  <span>© 2026 とあしゃ</span>
+</footer>
 </body>
 </html>
