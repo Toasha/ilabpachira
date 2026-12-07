@@ -57,17 +57,9 @@ enum DayKey {
         return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
 
-    private static let weekdays = ["日", "月", "火", "水", "木", "金", "土"]
-
-    /// 2026年12月6日 (土)
-    static func japanese(_ date: Date) -> String {
-        let c = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
-        return "\(c.year ?? 0)年\(c.month ?? 0)月\(c.day ?? 0)日 (\(weekdays[(c.weekday ?? 1) - 1]))"
-    }
-
-    /// 12月6日 (土)
+    /// 12月6日(ウィジェットの見出し)
     static func short(_ date: Date) -> String {
-        let c = calendar.dateComponents([.month, .day, .weekday], from: date)
-        return "\(c.month ?? 0)月\(c.day ?? 0)日 (\(weekdays[(c.weekday ?? 1) - 1]))"
+        let c = calendar.dateComponents([.month, .day], from: date)
+        return "\(c.month ?? 0)月\(c.day ?? 0)日"
     }
 }

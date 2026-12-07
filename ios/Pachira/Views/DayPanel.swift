@@ -117,6 +117,7 @@ struct PressStyle: ButtonStyle {
 /// 上の見出しと、同期の様子(文字は出さず印だけ)
 struct AppHeader: View {
     @Environment(LogStore.self) private var store
+    @State private var showsGuide = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -127,8 +128,20 @@ struct AppHeader: View {
                 .minimumScaleFactor(0.7)
             Spacer()
             SyncMark(state: store.syncState, pendingCount: store.pendingCount)
+            // ウィジェットの置き方の動画を開く
+            Button { showsGuide = true } label: {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 19, weight: .regular))
+                    .foregroundStyle(Theme.textMuted)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("ウィジェットの置き方")
+            .padding(.trailing, -10)
         }
         .frame(minHeight: 32)
+        .sheet(isPresented: $showsGuide) { GuideVideoView() }
         .padding(.horizontal, 6)
         .padding(.top, 8)
     }
